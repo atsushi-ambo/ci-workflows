@@ -76,6 +76,17 @@ expect_grep .github/workflows/security.yml "uses: atsushi-ambo/ci-workflows/.git
 expect_grep .github/workflows/automerge.yml "uses: atsushi-ambo/ci-workflows/.github/workflows/automerge.yml@$sha # v1.2.3"
 expect_grep .github/workflows/automerge.yml 'workflows: ["CI", "security"]'
 expect_grep .github/workflows/automerge.yml "default-branch: main"
+expect_grep .github/workflows/security.yml '  contents: read'
+expect_grep .github/workflows/automerge.yml '    types: [completed]'
+expect_grep .github/workflows/automerge.yml '    types: [labeled, ready_for_review]'
+expect_grep .github/workflows/automerge.yml 'permissions: {}'
+expect_grep .github/workflows/automerge.yml '      contents: write'
+expect_grep .github/workflows/automerge.yml '      pull-requests: write'
+expect_grep .github/workflows/automerge.yml '      actions: write'
+trigger_names=$(sed -n '/^    workflows: /s/^    workflows: \[\(.*\)\]$/\1/p' .github/workflows/automerge.yml)
+input_names=$(sed -n '/^      ci-workflows: |$/,$s/^        \(.*\)$/\1/p' .github/workflows/automerge.yml |
+  awk '{printf "%s\"%s\"", (NR == 1 ? "" : ", "), $0}')
+[ "$trigger_names" = "$input_names" ] || fail "trigger workflow names differ from reusable workflow inputs"
 expect_grep .github/dependabot.yml 'package-ecosystem: "github-actions"'
 expect_grep "$STUB_LABELS" automerge
 [ "$(wc -l <"$STUB_LABELS")" -eq 1 ] || fail "label created more than once"
@@ -233,7 +244,9 @@ if "$adopt" >"$tmp/out1" 2>&1; then fail "ran outside the repository root"; fi
 case=not-git
 mkdir -p "$tmp/plain"
 cd "$tmp/plain"
-if "$adopt" >"$tmp/out1" 2>&1; then fail "ran outside a git repository"; fi
+if GIT_CEILING_DIRECTORIES="$(cd "$tmp" && pwd -P)" "$adopt" >"$tmp/out1" 2>&1; then
+  fail "ran outside a git repository"
+fi
 expect_grep "$tmp/out1" "not inside a git repository"
 
 if [ "$failures" -gt 0 ]; then
